@@ -12,7 +12,7 @@ tags:
 
 ## Summary
 
-How the Rspack implementation is accepted: a fresh package tarball installed into copies of the two test projects (spfx-rea: web parts, four extension kinds and an ACE in five bundles; spfx-bench: 1000 generated modules, Fluent UI and PnP in two bundles), served on ports from 4430 up and checked live in a headless Chrome on SharePoint Online, one visible tab, pages only viewed. The last run (`1.24.0-rspack.10`) passed every check except the Field Customizer, which the test tenant never instantiates (with `heft start` too). ACE checks now need a page the user allows to edit and save; without that only the module load and the banner are checked.
+How the Rspack implementation is accepted: a fresh package tarball installed into copies of the two test projects (spfx-rea: web parts, four extension kinds and an ACE in five bundles; spfx-bench: 1000 generated modules, Fluent UI and PnP in two bundles), served on ports from 4430 up and checked live in a headless Chrome on SharePoint Online, one visible tab, pages only viewed. The last run (`1.24.0-rspack.10`) passed every check except the Field Customizer, which the test tenant never instantiates (with `heft start` too). ACE checks now need a page the user allows to edit and save; without that only the module load and the banner are checked. A generated pnpm project (isolated `node_modules`) passed the web part checks on `1.24.0`.
 
 ## Procedure
 
@@ -63,6 +63,24 @@ Consumer: a copy of spfx-rea whose Second web part imports a class and a hooks c
 | `"deployedLibraries": ["corp-lib"]` | restart; the bundle declares `corp-lib`, the manifest lists it as a `component` resource; the library is not deployed on the test tenant, so SharePoint shows "Something went wrong" (expected) |
 
 Observations: timings taken while two tabs restored from the browser profile were open were 0.6–2 s (hidden-tab timer throttling), so close restored tabs first. A theme token inside a `border` shorthand next to `border-color` was merged and lower-cased by the CSS minifier of `sp-css-loader` (`themeprimary`), so it fell back to the default colour; standalone properties resolve.
+
+## pnpm project (2026-12-03, `1.24.0`)
+
+Project generated with `@microsoft/generator-sharepoint` 1.24.1 (`--package-manager pnpm`, React web part), installed with pnpm 12.11.2 (isolated `node_modules`, no hoisting), the package tarball added with `pnpm add -D <tgz>`. Port 4430, one visible tab. To show the web part on the test page without editing it, its manifest id was set to the id of the page's HelloWorld web part for the run.
+
+| Check | Result |
+|---|---|
+| install | `pnpm add` passes; `pnpm peers check` lists only `@emnapi/*` peers of Rspack's optional WASM binding (harmless); pnpm 12 asks to approve the package's agent skills (`pnpm approve`) |
+| start | `ready in 1.3–1.5 s`, `manifests.js` and bundle served; cached start 0.47 s |
+| render | web part with loc strings, CSS module, theme tokens and the bundled image; requests only to `manifests.js`, the bundle and the image |
+| TSX edit | Fast Refresh, `window` marker kept, 196 ms save → DOM |
+| `.module.scss` edit ×4 | style swapped, one style element for the module |
+| hooks component added, then edited | added by a hot update; edit keeps its state |
+| syntax error | terminal code frame + `rebuilt … : 1 error` + one overlay; fix closes it, state kept |
+| manifest edit | restart in 0.2 s |
+| heft | `pnpm run build` (test, production bundle, package-solution) passes with fast-serve installed |
+
+Found: a fresh pnpm project from the 1.24.1 generator fails type checks (`heft build` too, with or without fast-serve, also with pnpm 10): `TS2416 Property 'dataVersion' … Types have separate declarations of a private property '_major'`. `@microsoft/sp-loader` depends on `react@17.0.1`, so pnpm creates two peer variants of `@microsoft/sp-core-library` and the web part base class sees the other copy. fast-serve's type check reports the same error; serving is not affected. Fix in the project: pnpm overrides `react: 18.3.1` and `react-dom: 18.3.1` (pnpm 12 reads overrides only from `pnpm-workspace.yaml`, so it also ignored the generator's `"pnpm": { "overrides" }` in `package.json`). See the README troubleshooting table.
 
 ## Links
 
