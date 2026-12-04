@@ -3,12 +3,16 @@ import path from 'node:path';
 import { glob } from 'tinyglobby';
 import type { TypingsUpdate } from '../../../../bundler/featureApi/index.js';
 import { removeFileIfExists, writeFileIfChanged } from '../../../../shared/generatedFiles.js';
+import { toPosix } from '../../../../shared/paths.js';
+
+const TYPINGS_SUFFIX = '.d.ts';
 
 export interface StagedTypings {
   stagedFileOf(source: string): string;
   changedSinceLastScan(): Promise<string[]>;
   publish(stagedFiles: readonly string[]): Promise<TypingsUpdate>;
   remove(source: string): Promise<TypingsUpdate>;
+  removeOrphans(sources: readonly string[], isStylesheet: (relativeSource: string) => boolean): Promise<TypingsUpdate>;
 }
 
 export interface StagedTypingsFolders {
@@ -52,6 +56,19 @@ export function createStagedTypings({ sourceFolder, stagingFolder, typingsFolder
         }),
       );
       return { written: written.flat(), removed: [] };
+    },
+    async removeOrphans(sources, isStylesheet) {
+      const expected = new Set(sources.map((source) => toPosix(relativeTypingsPath(source))));
+      const isOrphan = (relative: string) => !expected.has(relative) && isStylesheet(relative.slice(0, -TYPINGS_SUFFIX.length));
+      const removeOrphansIn = async (folder: string) => {
+        const files = await glob(`**/*${TYPINGS_SUFFIX}`, { cwd: folder, expandDirectories: false });
+        const orphans = files.filter((file) => isOrphan(toPosix(file))).map((file) => path.join(folder, file));
+        const removed = await Promise.all(orphans.map((orphan) => removeFileIfExists(orphan)));
+        return orphans.filter((_, index) => removed[index]);
+      };
+      await removeOrphansIn(stagingFolder);
+      const removed = await Promise.all(typingsFolders.map((folder) => removeOrphansIn(folder)));
+      return { written: [], removed: removed.flat() };
     },
     async remove(source) {
       const targets = publishedFilesOf(relativeTypingsPath(source));

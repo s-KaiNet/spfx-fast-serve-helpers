@@ -289,4 +289,88 @@ describe('scss typings', () => {
     await createScssTypings({ root, logger }).generateAll();
     expect(logger.messages.join('\n')).toMatch(/Card\.module\.scss.*Undefined variable/s);
   });
+
+  it('regenerates the consumers of a partial edited after a start that skipped compiling', async () => {
+    const root = copyFixture();
+    await createScssTypings({ root, logger: recordingLogger() }).generateAll();
+    const logger = recordingLogger();
+    const typings = createScssTypings({ root, logger });
+    await typings.generateAll();
+
+    const palette = path.join(root, 'src/styles/_palette.scss');
+    writeFileSync(palette, `${readFileSync(palette, 'utf8')}\n.afterSkip {\n  color: red;\n}\n`);
+    await typings.fileChanged(palette);
+
+    expect(readTypings(root, 'components/Card.module.scss')).toContain('  afterSkip: string;');
+    expect(logger.messages).toEqual([]);
+  });
+
+  it('regenerates the consumers of a partial edited before the start compilation, also after a restart', async () => {
+    const root = copyFixture();
+    await createScssTypings({ root, logger: recordingLogger() }).generateAll();
+    const logger = recordingLogger();
+    const typings = createScssTypings({ root, logger });
+
+    const palette = path.join(root, 'src/styles/_palette.scss');
+    writeFileSync(palette, `${readFileSync(palette, 'utf8')}\n.early {\n  color: red;\n}\n`);
+    await typings.fileChanged(palette);
+    await typings.generateAll();
+
+    expect(readTypings(root, 'components/Card.module.scss')).toContain('  early: string;');
+    expect(logger.messages).toEqual([]);
+
+    rmSync(typingsOf(root, 'components/Card.module.scss'));
+    await createScssTypings({ root, logger: recordingLogger() }).generateAll();
+    expect(readTypings(root, 'components/Card.module.scss')).toContain('  early: string;');
+  });
+
+  it('regenerates the consumers of a partial changed while fast-serve was not running', async () => {
+    const root = copyFixture();
+    await createScssTypings({ root, logger: recordingLogger() }).generateAll();
+    const palette = path.join(root, 'src/styles/_palette.scss');
+    writeFileSync(palette, `${readFileSync(palette, 'utf8')}\n.offlinePartial {\n  color: red;\n}\n`);
+
+    const updates: TypingsUpdate[] = [];
+    await createScssTypings({ root, logger: recordingLogger(), updates }).generateAll();
+
+    expect(updates).toEqual([{ written: [typingsOf(root, 'components/Card.module.scss')], removed: [] }]);
+    expect(readTypings(root, 'components/Card.module.scss')).toContain('  offlinePartial: string;');
+  });
+
+  it('removes the typings of stylesheets deleted or excluded while fast-serve was not running and keeps other files', async () => {
+    const root = copyFixture();
+    const added = path.join(root, 'src/components/Added.module.scss');
+    writeFileSync(added, '.fresh {\n  color: red;\n}\n');
+    await createScssTypings({ root, logger: recordingLogger() }).generateAll();
+    rmSync(added);
+    const excludedTyping = typingsOf(root, 'excluded/Ignored.module.scss');
+    const unrelated = [path.join(root, 'temp/sass-ts/notes.d.ts'), path.join(root, 'temp/sass-ts/components/Card.ts.d.ts')];
+    for (const file of [excludedTyping, ...unrelated]) {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, 'export {};');
+    }
+
+    const updates: TypingsUpdate[] = [];
+    await createScssTypings({ root, logger: recordingLogger(), updates }).generateAll();
+
+    expect(updates.flatMap(({ removed }) => removed).toSorted()).toEqual([typingsOf(root, 'components/Added.module.scss'), excludedTyping].toSorted());
+    expect(existsSync(path.join(root, 'temp/fast-serve/sass-typings/dts/components/Added.module.scss.d.ts'))).toBe(false);
+    expect(unrelated.filter((file) => !existsSync(file))).toEqual([]);
+    expect(readTypings(root, 'components/Card.module.scss')).toBe(cardTypings);
+  });
+
+  it('compiles every stylesheet at the next start after a stylesheet was deleted while serving', async () => {
+    const root = copyFixture();
+    const typings = createScssTypings({ root, logger: recordingLogger() });
+    await typings.generateAll();
+    const plain = path.join(root, 'src/components/Plain.scss');
+    rmSync(plain);
+    await typings.fileRemoved(plain);
+    const stagedCard = path.join(root, 'temp/fast-serve/sass-typings/dts/components/Card.module.scss.d.ts');
+    utimesSync(stagedCard, PAST, PAST);
+
+    await createScssTypings({ root, logger: recordingLogger() }).generateAll();
+
+    expect(statSync(stagedCard).mtimeMs).not.toBe(PAST.getTime());
+  });
 });

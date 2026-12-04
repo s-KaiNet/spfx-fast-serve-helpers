@@ -68,7 +68,7 @@ If the port is already taken (often a forgotten `fast-serve` or `heft start`), `
 
 Enter stops that process (forcefully if it hasn't let go of the port after about 3 seconds) and starts normally; Ctrl+C exits without stopping anything. Without an interactive terminal (CI, scripts, piped output, coding agents) it never asks and never stops anything: it exits with the "port in use" error. It doesn't ask either when it can't identify the process (another user's process, no `lsof`/`ss` on Linux) or for its own parent process. Restarts while serving never ask.
 
-All bundles are compiled before the server reports ready; later starts reuse a cache in `temp/fast-serve/cache` (see [Performance](#performance)). SCSS and static-asset typings (`temp/sass-ts`, `temp/static-asset-ts`) are checked right after the first compile and kept current while serving; a typing file is written only when its content changes (replaced in one step, so editors and type checkers never read half a file), and later starts skip unchanged stylesheets with a cache in `temp/fast-serve/sass-typings`.
+All bundles are compiled before the server reports ready; later starts reuse a cache in `temp/fast-serve/cache` (see [Performance](#performance)). SCSS and static-asset typings (`temp/sass-ts`, `temp/static-asset-ts`) are checked right after the first compile and kept current while serving; a typing file is written only when its content changes (replaced in one step, so editors and type checkers never read half a file), and later starts skip compiling when no stylesheet changed (checked with a list of file times and sizes in `temp/fast-serve/sass-typings`); typings of deleted stylesheets are removed at start.
 
 ### Extensions and serve configurations
 
