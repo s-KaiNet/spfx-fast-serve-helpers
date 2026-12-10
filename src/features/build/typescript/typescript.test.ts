@@ -138,6 +138,55 @@ describe('TypeScript compile options from tsconfig', () => {
   }, 60_000);
 });
 
+const JSX_DEV_RUNTIME = `exports.Fragment = 'PROJECT_FRAGMENT';
+exports.jsxDEV = function (type, props) {
+  return { runtime: 'PROJECT_JSX_DEV_RUNTIME', type: type, props: props };
+};
+`;
+
+const automaticComponent = `import { version } from 'react';
+import type { IHelloProps } from './IHelloProps';
+
+export function renderHello({ title }: IHelloProps): unknown {
+  return <><div title={title}>{version}</div></>;
+}
+`;
+
+describe('JSX runtime from tsconfig', () => {
+  it('compiles JSX with the automatic runtime from the project React for react-jsx, without a React global', async () => {
+    const copy = fixture({
+      'tsconfig.json': { compilerOptions: { jsx: 'react-jsx' } },
+      'node_modules/react/jsx-dev-runtime.js': JSX_DEV_RUNTIME,
+      'src/webparts/hello/components/Hello.tsx': automaticComponent,
+    });
+
+    const { result, bundle } = await copy.compile();
+
+    expect(result.errors).toEqual([]);
+    const source = bundle('single-web-part');
+    expect(source).not.toContain('React.createElement');
+    const pageReact = { createElement: () => ({ runtime: 'PAGE_REACT' }), Fragment: 'PAGE_FRAGMENT' };
+    const WebPart = evaluateAmd(source, undefined, { React: pageReact }).exports.default as new () => { render(): unknown };
+    expect(new WebPart().render()).toMatchObject({
+      runtime: 'PROJECT_JSX_DEV_RUNTIME',
+      type: 'PROJECT_FRAGMENT',
+      props: { children: { runtime: 'PROJECT_JSX_DEV_RUNTIME', type: 'div', props: { title: 'Hello from en-us', children: '17.0.1' } } },
+    });
+  }, 60_000);
+
+  it('keeps React.createElement from the module React for jsx react', async () => {
+    const copy = fixture({ 'tsconfig.json': { compilerOptions: { jsx: 'react' } } });
+
+    const { result, bundle } = await copy.compile();
+
+    expect(result.errors).toEqual([]);
+    const source = bundle('single-web-part');
+    expect(source).not.toContain('jsx-dev-runtime');
+    const WebPart = evaluateAmd(source).exports.default as new () => { render(): unknown };
+    expect(new WebPart().render()).toMatchObject({ type: 'div', props: { title: 'Hello from en-us', children: ['17.0.1'] } });
+  }, 60_000);
+});
+
 describe('const enums that only exist in declarations', () => {
   it('reports a global declare const enum used as a value', async () => {
     const copy = fixture({

@@ -33,7 +33,7 @@ A library component project (`componentType: "Library"`) linked into a consumer 
 - Library `localizedResources` are aliased like the project's; on a name clash the project's (or the first library's) strings win with a warning.
 - Library `config.json` externals merge into the project's externals (the project wins on a name clash), so the debug manifest lists them for the bundles that import them.
 - TypeScript features run per code root (project and each library): tsconfig `paths` rule with the library's own tsconfig, `const enum` check for ambient enums from the library's `src/**/*.d.ts` and for declaration-only imports, the type-only re-export warning filter. Messages name library files relative to the project (`../corp-lib/src/…`).
-- SWC class options are global (the project's). A library whose `experimentalDecorators`, `emitDecoratorMetadata` or `useDefineForClassFields` differ prints a warning naming the differences.
+- SWC class and JSX options are global (the project's). A library whose `experimentalDecorators`, `emitDecoratorMetadata`, `useDefineForClassFields` or JSX runtime differ prints a warning naming the differences.
 - Library code counts as project code for the deep SPFx library import warning, compile problem locations, rebuild lines (`rebuilt in 50 ms (../corp-lib/src/…)`) and browser runtime errors (frames from library sources are project frames, mapped and shown with a code frame and overlay).
 - Library model files (`package.json`, `config/config.json`, the Library manifest, tsconfig chain, local-file externals) are restart triggers and part of the persistent-cache fingerprint; library source files are watched by Rspack like project files (only resolved files, so the library's `lib/` is not watched).
 
