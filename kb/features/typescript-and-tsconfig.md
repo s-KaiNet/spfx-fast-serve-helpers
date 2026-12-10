@@ -24,7 +24,7 @@ SWC compiles each TypeScript file on its own, with the options that change emitt
 - `experimentalDecorators: true` → legacy decorators (class, method, property, parameter); without it TypeScript 5 standard decorators (SWC `2022-03`).
 - `emitDecoratorMetadata` (with legacy decorators) → `design:type`/`design:paramtypes`/`design:returntype` metadata through `Reflect.metadata` when present.
 - `useDefineForClassFields`: the explicit value, else tsc's default from `target` (true from ES2022/ESNext). The rig's `target: es5` gives `false`, so a field without an initializer is not emitted and doesn't reset a value set by a base class, as with heft.
-- Nothing is downleveled beyond ES2020; `target` only decides the class-field default. JSX is the classic React transform. A tsconfig change [restarts](project-restarts.md) fast-serve.
+- Nothing is downleveled beyond ES2020; `target` only decides the class-field default. JSX follows tsconfig `jsx`: `react-jsx`/`react-jsxdev` (any casing) → SWC automatic runtime (`jsxDEV` from `<jsxImportSource or react>/jsx-dev-runtime`, aliased to the project's React); `react`, `preserve` or unset → classic `React.createElement` with `jsxFactory`/`jsxFragmentFactory` as `pragma`/`pragmaFrag`. Before this, JSX was always classic, so `react-jsx` files without a `React` import resolved `React` to SharePoint's `window.React` (it switches between 18.3.1 and 19.2.8 during page load) and crashed with "Objects are not valid as a React child". A tsconfig change [restarts](project-restarts.md) fast-serve.
 
 ### `paths` and `baseUrl`
 

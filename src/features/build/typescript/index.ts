@@ -2,7 +2,14 @@ import path from 'node:path';
 import type { RspackPluginInstance, RuleSetCondition, RuleSetRule, SwcLoaderOptions } from '@rspack/core';
 import type { ConfigContribution, Feature, FeatureContext } from '../../../bundler/featureApi/index.js';
 import { isInside } from '../../../shared/paths.js';
-import { classTransformDifference, classTransformOptions, type ClassTransformOptions } from './compilerOptions.js';
+import {
+  classTransformDifference,
+  classTransformOptions,
+  reactTransformDifference,
+  reactTransformOptions,
+  type ClassTransformOptions,
+  type ReactTransformOptions,
+} from './compilerOptions.js';
 import { AmbientConstEnums, constEnumCheckRule, ConstEnumsPlugin } from './constEnums/index.js';
 import { TypeOnlyNamesPlugin } from './typeOnlyNames.js';
 
@@ -21,16 +28,23 @@ interface TypescriptRoot {
 export const typescriptFeature: Feature = { name: 'typescript', contribute: typescriptContribution };
 
 function typescriptContribution({ root, project, logger }: Pick<FeatureContext, 'root' | 'project' | 'logger'>): ConfigContribution {
-  const classes = classTransformOptions(project.tsconfigCompilerOptions());
+  const compilerOptions = project.tsconfigCompilerOptions();
+  const classes = classTransformOptions(compilerOptions);
+  const react = reactTransformOptions(compilerOptions);
   const libraries = project.localLibraries();
   for (const library of libraries) {
-    const difference = classTransformDifference(classes, classTransformOptions(library.project.tsconfigCompilerOptions()));
+    const libraryOptions = library.project.tsconfigCompilerOptions();
+    const difference = classTransformDifference(classes, classTransformOptions(libraryOptions));
     if (difference !== undefined) {
       logger.warn(`${library.packageName}: its tsconfig compiles classes differently (${difference}); fast-serve compiles the library's src with the project's settings`);
     }
+    const jsxDifference = reactTransformDifference(react, reactTransformOptions(libraryOptions));
+    if (jsxDifference !== undefined) {
+      logger.warn(`${library.packageName}: its tsconfig compiles JSX differently (${jsxDifference}); fast-serve compiles the library's src with the project's settings`);
+    }
   }
   const codeRoots: TypescriptRoot[] = project.codeRoots().map((codeRoot) => ({ root: codeRoot.root, tsconfigFile: codeRoot.project.tsconfigPaths()?.files[0] }));
-  const rules = [swcRule(/\.ts$/, false, classes), swcRule(/\.tsx$/, true, classes)];
+  const rules = [swcRule(/\.ts$/, false, classes, react), swcRule(/\.tsx$/, true, classes, react)];
   const plugins: RspackPluginInstance[] = [];
   for (const codeRoot of codeRoots) {
     const exclude = [NODE_MODULES, ...nestedRoots(codeRoot.root, codeRoots)];
@@ -51,7 +65,7 @@ function tsconfigPathsRule(root: string, configFile: string, exclude: RuleSetCon
   return { test: PROJECT_SCRIPT, include: root, exclude, resolve: { tsConfig: { configFile } } };
 }
 
-function swcRule(test: RegExp, tsx: boolean, { legacyDecorators, decoratorMetadata, useDefineForClassFields }: ClassTransformOptions): RuleSetRule {
+function swcRule(test: RegExp, tsx: boolean, { legacyDecorators, decoratorMetadata, useDefineForClassFields }: ClassTransformOptions, react: ReactTransformOptions): RuleSetRule {
   const options: SwcLoaderOptions = {
     jsc: {
       parser: { syntax: 'typescript', tsx, decorators: true },
@@ -60,7 +74,7 @@ function swcRule(test: RegExp, tsx: boolean, { legacyDecorators, decoratorMetada
         decoratorMetadata,
         ...(legacyDecorators ? {} : { decoratorVersion: '2022-03' as const }),
         useDefineForClassFields,
-        react: { runtime: 'classic', development: true, refresh: true },
+        react: { ...react, development: true, refresh: true },
       },
       target: SWC_TARGET,
     },
